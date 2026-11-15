@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
+import java.security.Principal
 
 @RestController
 @RequestMapping("/api/settings")
@@ -20,19 +21,19 @@ class PlannerSettingsController(
 ) {
 
     // 📥 Einstellungen laden (Die ID ist die User-GUID!)
-    @GetMapping("/{userId}")
-    fun getSettings(@PathVariable userId: String): ResponseEntity<PlannerSettingsDto> {
-
+    @GetMapping
+    fun getSettings(principal: Principal): ResponseEntity<PlannerSettingsDto> {
+        val userId = getUserIdFromPrincipal(principal)
         return ResponseEntity.ok(settingsService.getSettingsForUser(userId))
     }
 
     // 📤 Einstellungen aktualisieren
-    @PutMapping("/{userId}")
+    @PutMapping
     fun updateSettings(
-        @PathVariable userId: String,
-        @RequestBody updatedDto: PlannerSettingsDto
+        @RequestBody updatedDto: PlannerSettingsDto,
+        principal: Principal
     ): ResponseEntity<PlannerSettingsDto> {
-        updatedDto.userId = userId
+        updatedDto.userId = getUserIdFromPrincipal(principal)
         return ResponseEntity.ok(settingsService.update(updatedDto))
     }
 }

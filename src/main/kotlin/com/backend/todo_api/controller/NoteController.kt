@@ -39,10 +39,7 @@ import java.security.Principal
 class NoteController(private val noteService: NoteService   ) {
 
     @GetMapping
-    fun getNotes(
-        @RequestParam(required = false) userId: String?,
-        principal: Principal?
-        ): ResponseEntity<List<NoteDto>> {
+    fun getNotes(principal: Principal?): ResponseEntity<List<NoteDto>> {
         val userId = getUserIdFromPrincipal(principal)
         val notes = noteService.getNotesByUserId(userId)
         return ResponseEntity.ok(notes)

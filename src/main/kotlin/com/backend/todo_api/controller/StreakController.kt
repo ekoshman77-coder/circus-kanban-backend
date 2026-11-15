@@ -16,9 +16,10 @@ import java.security.Principal
 @RequestMapping("/api/streaks")
 class StreakController(private val streakService: StreakService) {
 
-    @GetMapping("/{userId}")
-    fun syncStreak(@PathVariable userId: String): ResponseEntity<StreakInfoDto> {
+    @GetMapping
+    fun syncStreak(principal: Principal): ResponseEntity<StreakInfoDto> {
         // Ruft den Service auf, der initialisiert/prüft und das Dto liefert
+        val userId = getUserIdFromPrincipal(principal)
         val streakInfo = streakService.syncAndGetStreakInfo(userId)
         return ResponseEntity.ok(streakInfo)
     }
