@@ -1,12 +1,13 @@
-# SyncFocus & ProjectHub – Backend Engine ⚙️
+# Circus Kanban – Backend Engine ⚙️
 > Kotlin & Spring Boot Core Engine: Dynamische RBAC, JPA-Spezifikationen, Custom Security & Eigenentwickelte KI-Modelle
 
 Dieses Repository enthält das **Backend** der Applikation. Es ist in **Kotlin** und **Spring Boot** implementiert und bietet eine skalierbare, hochperformante REST-API mit dynamischer Rechteverwaltung, komplexer JPA-Filterung, maßgeschneiderten Sicherheitsmechanismen sowie vollständig eigenständig entwickelten Machine-Learning-Algorithmen.
-
+> [!IMPORTANT]
+> **Aktueller Entwicklungsstand:** Der neueste Quellcode und alle aktuellen Features befinden sich im Branch **`dev`**. Bitte wechsle auf GitHub über das Branch-Dropdown oben links zu `dev` (der Standard-Branch enthält einen älteren Stand).
 ---
 
 ## 🏗️ Technologischer Stack
-* **Sprache & Framework:** Kotlin, Java 21, Spring Boot 3.x
+* **Sprache & Framework:** Kotlin (JVM 21), Spring Boot 3.x
 * **Datenbank & ORM:** Spring Data JPA, Hibernate, PostgreSQL / H2
 * **Sicherheit & Auth:** Session-Management, Passwort-Verschlüsselung, Custom XSRF-Handler & Dynamic RBAC
 * **Architektur:** Layered Clean Architecture (Controller -> Service -> Repository / Specification)

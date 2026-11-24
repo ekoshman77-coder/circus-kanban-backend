@@ -1,6 +1,7 @@
 package com.backend.todo_api.services
 
 import com.backend.todo_api.data.entity.TodoEntity
+import com.backend.todo_api.data.repository.CompanySettingsRepository
 import com.backend.todo_api.data.repository.TodoRepository
 import com.backend.todo_api.data.repository.UserRepository
 import com.backend.todo_api.dto.GamificationResult
@@ -13,17 +14,9 @@ class TodoRewardOrchestrator(
     private val gamificationService: GamificationService,
     private val streakService: StreakService,
     private val userRepository: UserRepository,
-    private val todoRepository: TodoRepository
+    private val todoRepository: TodoRepository,
+    private val companySettingsRepository: CompanySettingsRepository
 ) {
-    /**
-     * Ermittelt den primären Entwickler/Empfänger für das Todo.
-     */
-    fun determineXpReceiverUserId(todo: TodoEntity, currentUserId: String): String {
-        return todo.lastDeveloperId?.takeIf { it.isNotBlank() }
-            ?: todo.assignedUserId?.takeIf { it.isNotBlank() }
-            ?: todo.userId.takeIf { it.isNotBlank() }
-            ?: currentUserId
-    }
 
     @Transactional
     fun processTodoCompletionRewards(
@@ -31,64 +24,98 @@ class TodoRewardOrchestrator(
         currentUserId: String,
         isDone: Boolean
     ): RewardUpdateResult {
-        // 1. Aufwände aufteilen
-        val reviewerEffort = todo.reviewerUsedEffort
-        val devEffort = (todo.usedEffort - reviewerEffort).coerceAtLeast(0.0)
-        val totalUsed = if (todo.usedEffort > 0) todo.usedEffort.toDouble() else 1.0
+        // 1. Company-Setting für Umrechnung laden (Standard: 240 Minuten = 4 Stunden = 1 Punkt)
+        val minutesPerEffortPoint = companySettingsRepository.findTopByOrderByIdAsc()?.minutesPerEffortPoint ?: 240
 
-        // 2. Ziel-Entwickler bestimmen
-        val devUserId = determineXpReceiverUserId(todo, currentUserId)
+        // Geplanter Aufwand in Punkten -> in Minuten umrechnen (Multiplikation!)
+        val plannedMinutes = todo.effort * minutesPerEffortPoint
 
-        // 3. STREAKS VERARBEITEN
+        // 2. Arbeitsanteile über die WorkLogs gruppieren (User-ID -> Summe Minuten)
+        val userMinutesMap = mutableMapOf<String, Int>()
+        if (todo.workLogs.isNotEmpty()) {
+            for (log in todo.workLogs) {
+                userMinutesMap[log.userId] = userMinutesMap.getOrDefault(log.userId, 0) + log.timeSpentMinutes
+            }
+        } else {
+            // Fallback für Altdaten ohne Logs
+            val fallbackUser = todo.assignedUserId?.takeIf { it.isNotBlank() } ?: todo.userId
+            if (fallbackUser.isNotBlank()) {
+                val fallbackMinutes = if (todo.usedEffort > 0) todo.usedEffort * minutesPerEffortPoint else plannedMinutes
+                userMinutesMap[fallbackUser] = fallbackMinutes
+            }
+        }
+
+        val totalLoggedMinutes = userMinutesMap.values.sum().coerceAtLeast(1)
+
+        // Aktualisiere das usedEffort des Todos direkt in Minuten (oder als Punkte, je nach DB-Feld)
+        // Hier speichern wir die Gesamtminuten oder runden zurück auf Punkte: totalLoggedMinutes / minutesPerEffortPoint
+        todo.usedEffort = totalLoggedMinutes / minutesPerEffortPoint
+
+        // 3. STREAKS & XP VERARBEITEN
         if (isDone) {
-            // 🔒 STREAK-PUNKTE NUR BEIM ERSTEN SCHLIESSEN VERTEILEN
             if (!todo.streakAlreadyRewarded) {
+                // A) Projekt-Streak aktualisieren
                 if (!todo.milestoneId.isNullOrBlank()) {
                     streakService.updateProjectStreakInfo(todo.milestoneId, todo.effort)
                 }
-                if (devEffort > 0.0) {
-                    userRepository.findById(devUserId).ifPresent { devUser ->
-                        streakService.applyStreakEffortToUser(devUser, devEffort)
+
+                // B) Proportionalen Streak-Anteil für jeden Contributor gutschreiben (basierend auf Minuten)
+                for ((userId, minutes) in userMinutesMap) {
+                    val share = minutes.toDouble() / totalLoggedMinutes.toDouble()
+                    val userEffortPart = (todo.usedEffort.toDouble() * share)
+
+                    if (userEffortPart > 0.0) {
+                        userRepository.findById(userId).ifPresent { user ->
+                            streakService.applyStreakEffortToUser(user, userEffortPart)
+                        }
                     }
                 }
-                if (!todo.reviewerId.isNullOrBlank() && todo.reviewerId != devUserId && reviewerEffort > 0.0) {
-                    userRepository.findById(todo.reviewerId!!).ifPresent { reviewerUser ->
-                        streakService.applyStreakEffortToUser(reviewerUser, reviewerEffort)
-                    }
-                }
-                // Flag setzen, damit beim 2. Schließen keine Punkte fließen
+
                 todo.streakAlreadyRewarded = true
                 todoRepository.save(todo)
             }
         } else {
-            // 🔄 WIEDERÖFFNEN AUS DONE (Korrektur/Bulgarisch-Fall): 2% Malus abziehen
+            // 🔄 WIEDERÖFFNEN AUS DONE: Malus für alle beteiligten Contributors abziehen
             if (todo.streakAlreadyRewarded) {
-                userRepository.findById(devUserId).ifPresent { devUser ->
-                    streakService.deductPenaltyEffortFromUser(devUser)
+                for (userId in userMinutesMap.keys) {
+                    userRepository.findById(userId).ifPresent { user ->
+                        streakService.deductPenaltyEffortFromUser(user)
+                    }
                 }
             }
         }
-        // 4. GAMIFICATION (XP) VERARBEITEN
-        var devResult: GamificationResult? = null
-        if (devEffort > 0.0) {
-            val devPlanned = (todo.effort * (devEffort / totalUsed)).toInt()
-            devResult = gamificationService.processTodoStatusChange(devUserId, devPlanned, devEffort, isDone)
+
+        // 4. GAMIFICATION (XP) PROPORTIONAL AN ALLE CONTRIBUTORS VERTEILEN
+        var lastGamificationResult: GamificationResult? = null
+
+        for ((userId, minutes) in userMinutesMap) {
+            val share = minutes.toDouble() / totalLoggedMinutes.toDouble()
+
+            // Aufteilung der Minuten auf den einzelnen User
+            val userPlannedMinutes = (plannedMinutes * share).toInt()
+            val userUsedMinutes = minutes
+
+            // Rückrechnung in Punkte für den GamificationService
+            val userPlannedEffort = userPlannedMinutes / minutesPerEffortPoint
+            val userUsedEffortDouble = userUsedMinutes.toDouble() / minutesPerEffortPoint
+
+            if (userUsedEffortDouble > 0.0) {
+                userRepository.findById(userId).ifPresent { _ ->
+                    val result = gamificationService.processTodoStatusChange(
+                        userId = userId,
+                        effort = userPlannedEffort,
+                        usedEffort = userUsedEffortDouble,
+                        isDone = isDone
+                    )
+                    if (userId == currentUserId) {
+                        lastGamificationResult = result
+                    }
+                }
+            }
         }
 
-        var reviewerResult: GamificationResult? = null
-        if (!todo.reviewerId.isNullOrBlank() && todo.reviewerId != devUserId && reviewerEffort > 0.0) {
-            val reviewerPlanned = (todo.effort * (reviewerEffort / totalUsed)).toInt()
-            reviewerResult = gamificationService.processTodoStatusChange(todo.reviewerId!!, reviewerPlanned, reviewerEffort, isDone)
-        }
+        val finalGamificationResult = lastGamificationResult ?: gamificationService.getGamificationState(currentUserId)
 
-        // 5. Passendes GamificationResult ermitteln
-        val finalGamificationResult = when (currentUserId) {
-            devUserId -> devResult ?: gamificationService.getGamificationState(currentUserId)
-            todo.reviewerId -> reviewerResult ?: gamificationService.getGamificationState(currentUserId)
-            else -> gamificationService.getGamificationState(currentUserId)
-        }
-
-        // 6. 🎯 Frische Streak-Info für den AUFRUFER laden
         val currentUser = userRepository.findById(currentUserId).orElseThrow {
             IllegalArgumentException("User $currentUserId nicht gefunden.")
         }

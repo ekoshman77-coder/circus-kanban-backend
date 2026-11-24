@@ -71,9 +71,6 @@ class TodoService (
             assignedUserId = dto.assignedUserId,
             isStarted = dto.isStarted,
             teamStatus = dto.teamStatus,
-            lastDeveloperId = dto.lastDeveloperId,
-            reviewerId = dto.reviewerId,
-            reviewerUsedEffort = dto.reviewerUsedEffort ?: 0.0,
 
             // UNSERE VERSTECKTEN KI-/GAMIFICATION-FELDER (Sicher initialisiert!)
             effortChangesCount = 0,
@@ -98,9 +95,6 @@ class TodoService (
         existingEntity.assignedUserId = dto.assignedUserId
         existingEntity.isStarted = dto.isStarted
         existingEntity.teamStatus = dto.teamStatus
-        existingEntity.lastDeveloperId = dto.lastDeveloperId
-        existingEntity.reviewerId = dto.reviewerId
-        existingEntity.reviewerUsedEffort = dto.reviewerUsedEffort ?: 0.0
 
         // 🛡️ HIER PASSIERT NICHTS: cooldownTurns und focusType bleiben auf existingEntity unberührt!
         return existingEntity
@@ -136,9 +130,6 @@ class TodoService (
             assignedUserId = entity.assignedUserId,
             isStarted = entity.isStarted,
             teamStatus = entity.teamStatus,
-            lastDeveloperId = entity.lastDeveloperId,
-            reviewerId = entity.reviewerId,
-            reviewerUsedEffort = entity.reviewerUsedEffort,
 
             // 🎯 NEU ans Frontend übergeben
             isSensitive = entity.isSensitive,

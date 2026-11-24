@@ -1,6 +1,5 @@
 package com.backend.todo_api.data.entity
 
-import com.backend.todo_api.model.FocusType
 import jakarta.persistence.*
 import java.util.UUID
 
@@ -8,7 +7,6 @@ import java.util.UUID
 @Table(name = "todos")
 class TodoEntity(
     @Id
-    // Generiert automatisch eine einzigartige ID, falls keine übergeben wird
     var id: String = UUID.randomUUID().toString(),
 
     var task: String = "",
@@ -17,12 +15,9 @@ class TodoEntity(
     var dueDate: Long = 0,
     var completedAt: Long? = null,
     var effort: Int = 0,
+
     @Column(name = "used_effort", nullable = false)
     var usedEffort: Int = 0,
-    @Column(name = "reviewer_id")
-    var reviewerId: String? = null,
-    @Column(name = "reviewer_used_effort", nullable = false)
-    var reviewerUsedEffort: Double = 0.0,
 
     var createdAt: Long = 0,
 
@@ -47,14 +42,11 @@ class TodoEntity(
     @Column(name = "is_archived", nullable = false)
     var isArchived: Boolean = false,
 
-    @Column(name = "last_developer_id")
-    var lastDeveloperId: String? = null,
-
     @Column(name = "cooldown_turns", nullable = false)
-    var cooldownTurns: Int = 0, // 🌬️ Der Atem-Pausen-Zähler!
+    var cooldownTurns: Int = 0,
 
     @Column(name = "snoozed_until", nullable = false)
-    var snoozedUntil: Long = 0L, // ⏱️ Der Zeitstempel, bis wann geschlummert wird!
+    var snoozedUntil: Long = 0L,
 
     @Column(name = "streak_already_rewarded")
     var streakAlreadyRewarded: Boolean = false,
@@ -63,5 +55,10 @@ class TodoEntity(
     var isSensitive: Boolean = false,
 
     @Column(name = "sensitive_matches_json", columnDefinition = "TEXT")
-    var sensitiveMatchesJson: String? = null // Speichert die Matches als JSON-String
+    var sensitiveMatchesJson: String? = null,
+
+    // 🎯 DIE NEUE MULTI-CONTRIBUTOR ZEITERFASSUNG (Standardmäßig LAZY)
+    @OneToMany(cascade = [CascadeType.ALL], orphanRemoval = true)
+    @JoinColumn(name = "todo_id") // Verknüpft über die todo_id in der work_log_entries Tabelle
+    val workLogs: MutableList<WorkLogEntity> = mutableListOf()
 )

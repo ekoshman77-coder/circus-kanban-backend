@@ -22,6 +22,7 @@ class MasterDataService {
             departmentRoles = RoleType.entries.filter { it.isDepartmentRole }.map { it.name },
             projectRoles = RoleType.entries.filter { it.isProjectRole }.map { it.name },
             otherRoles = RoleType.entries.filter { !it.isDepartmentRole && !it.isProjectRole }.map { it.name },
+            todoRoles = RoleType.getTodoRoles().map { it.name },
             resources = ResourceType.entries.map { it.name },
             actions = ActionType.entries.map { it.name },
             specializations = DepartmentSpecializationType.entries.map { it.name },
