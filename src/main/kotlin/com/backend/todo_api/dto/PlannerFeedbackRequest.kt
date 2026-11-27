@@ -6,13 +6,14 @@ package com.backend.todo_api.dto
  * @param reason Der Grund für die Entscheidung (z. B. "too_heavy", "too_long" bei Rejection
  *               oder "motivation", "deadline", "energy" bei Acceptance).
  */
-data class TodoFeedback(
-    val todoId: String,
-    val reason: String? = null
-)
+enum class FeedbackDecision {
+    ACCEPT,
+    REJECT
+}
+
 data class PlannerFeedbackRequest(
-    val userId: String,
     val roundId: String,
-    val acceptedTodo: TodoFeedback?,
-    val rejectedTodos: List<TodoFeedback> = emptyList()
+    val todoId: String,
+    val decision: FeedbackDecision,
+    val reason: String? = null
 )

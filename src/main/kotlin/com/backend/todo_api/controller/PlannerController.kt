@@ -26,9 +26,13 @@ class PlannerController(
      * POST /api/ai/planner/recommend
      */
     @PostMapping("/recommend")
-    fun getPlannerRecommendation(@RequestBody request: PlannerRecommendationRequest): PlannerRecommendationsResponse {
+    fun getPlannerRecommendation(
+        @RequestBody request: PlannerRecommendationRequest,
+        principal: Principal
+        ): PlannerRecommendationsResponse {
+        val userId = getUserIdFromPrincipal (principal)
         return plannerCoordinator.getRecommendations(
-            userId = request.userId,
+            userId,
             userEnergy = request.userEnergy,
             workingTimeLeft = request.workingTimeLeft
         )
@@ -49,8 +53,12 @@ class PlannerController(
      * POST /api/ai/planner/feedback
      */
     @PostMapping("/feedback")
-    fun handlePlannerFeedback(@RequestBody request: PlannerFeedbackRequest): ResponseEntity<Unit> {
-        plannerCoordinator.processUserFeedback(request)
+    fun handlePlannerFeedback(
+        @RequestBody request: PlannerFeedbackRequest,
+        principal: Principal
+    ): ResponseEntity<Unit> {
+        val userId = getUserIdFromPrincipal(principal)
+        plannerCoordinator.processUserFeedback(request, userId)
         return ResponseEntity.ok().build()
     }
 

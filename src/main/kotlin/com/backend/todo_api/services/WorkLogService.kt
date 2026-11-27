@@ -18,7 +18,8 @@ class WorkLogService(
     private val todoRepository: TodoRepository,
     private val workLogRepository: WorkLogRepository,
     private val roleRepository: RoleRepository,
-    private val companySettingsRepository: CompanySettingsRepository
+    private val companySettingsRepository: CompanySettingsRepository,
+    private val todoService: TodoService
 ) {
 
     @Transactional
@@ -64,6 +65,13 @@ class WorkLogService(
             workLogs = workLogs,
             todoId = todoId
         )
+    }
+
+    @Transactional(readOnly = true)
+    fun getTeamWorkLogs(currentUserId: String, effectiveFrom: Long, effectiveTo: Long): WorkLogBatchResponseDto {
+        val todoIds = todoService.getRelevanteEntities(currentUserId, true, effectiveFrom, effectiveTo)
+            .map { it.id }
+        return getWorkLogsForTodos(todoIds)
     }
 
     @Transactional(readOnly = true)

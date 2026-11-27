@@ -9,8 +9,6 @@ import com.backend.todo_api.dto.AdminTodoFilterDto
 import com.backend.todo_api.dto.CreateTodoDto
 import com.backend.todo_api.dto.QuickPanelMode
 import com.backend.todo_api.dto.SanitizationFeedbackDto
-import com.backend.todo_api.dto.SyncResultDto
-import com.backend.todo_api.dto.TodoBulkDto
 import com.backend.todo_api.dto.TodoDto
 import com.backend.todo_api.dto.TodoUpdateResponse
 import com.backend.todo_api.exceptions.ActionForbiddenException
@@ -35,6 +33,7 @@ import tools.jackson.databind.DeserializationFeature
 import tools.jackson.databind.ObjectMapper
 import tools.jackson.databind.json.JsonMapper
 import tools.jackson.module.kotlin.KotlinModule
+import java.time.Clock
 
 @Service
 class TodoService (
@@ -45,8 +44,12 @@ class TodoService (
     private val milestoneRepository: MilestoneRepository,
     private val permissionService: PermissionService,
     private val userContextResolver: UserContextResolver,
-    private val sanitizationService: SanitizationService
+    private val sanitizationService: SanitizationService,
+    private val clock: Clock = Clock.systemDefaultZone(),
     ) {
+    companion object {
+        private const val DAY_TIME_MS: Long = 24 * 60 * 60 * 1000
+    }
 
     private val objectMapper: ObjectMapper = JsonMapper.builder()
         .addModule(KotlinModule.Builder().build())
@@ -243,15 +246,19 @@ class TodoService (
      * Validiert zuerst den User, um verwaiste Sessions sofort zu kicken.
      */
     private fun getRelevantTodos(userId: String, ignoreSpecialization: Boolean, daysLookback: Int = 30): List<TodoDto> {
+        val to = clock.millis()
+        val from = to - daysLookback * DAY_TIME_MS
+       return getRelevanteEntities(userId, ignoreSpecialization, from, to ).map { it -> mapToDto(it) }
+    }
+
+    fun getRelevanteEntities(userId: String, ignoreSpecialization: Boolean, from: Long, to: Long): List<TodoEntity> {
         validateUserExists(userId, userRepository)
 
-        // 1. Cutoff-Date berechnen (z. B. JETZT minus 30 Tage in Millisekunden)
-        val cutoffDate = System.currentTimeMillis() - (daysLookback.toLong() * 24 * 60 * 60 * 1000)
+        // User-Kontexte laden
 
-        // 2. User-Kontexte laden
         val contexts = userContextResolver.resolveContexts(userId, ignoreDepartmentSpecialization = ignoreSpecialization)
 
-        // 3. Aus allen Kontexten Specifications bauen und per OR verknüpfen
+        // Aus allen Kontexten Specifications bauen und per OR verknüpfen
         val combinedScopeSpec = contexts.mapNotNull { context ->
             when (context.scope.name) {
                 ScopeType.COMPANY ->
@@ -275,13 +282,13 @@ class TodoService (
         // Falls gar keine Scopes vorliegen, leere Liste zurückgeben
         if (combinedScopeSpec == null) return emptyList()
 
-        // 🎯 4. HIER wird cutoffDate JETZT SAUBER ÜBERGEBEN:
+        // 🎯 HIER wird cutoffDate JETZT SAUBER ÜBERGEBEN:
         val finalSpec = combinedScopeSpec.and(
-            TodoSpecifications.isNotArchivedAndWithinCutoff(cutoffDate)
+            TodoSpecifications.isNotArchivedAndWithinTimeInterval(from, to)
         )
 
-        // 5. Ein einziger DB-Aufruf via Executor
-        return todoRepository.findAll(finalSpec).map { mapToDto(it) }
+        // Ein einziger DB-Aufruf via Executor
+        return todoRepository.findAll(finalSpec)
     }
 
     // 2. GET BY ID (Frontend-Sicht): Nutzt deine neue, effiziente DB-Methode
@@ -454,105 +461,6 @@ class TodoService (
         if (updatedRows == 0) {
             throw TodoNotFoundException("Das To-Do konnte nicht gelöscht werden")
         }
-    }
-
-    @Transactional
-    fun syncBulkTodos(userId: String, bulkDtos: List<TodoBulkDto>): SyncResultDto {
-        validateUserExists(userId, userRepository)
-
-        for (dto in bulkDtos) {
-            when (dto.syncAction) {
-                "CREATED" -> {
-                    val createDto = CreateTodoDto(
-                        task = dto.task,
-                        description = dto.description,
-                        effort = dto.effort,
-                        userId = userId,
-                        done = dto.done,
-                        usedEffort = dto.usedEffort,
-                        milestoneId = dto.milestoneId
-                    )
-                    // 🎯 Nutzt komplett deine Create-Logik inkl. Rechte & Meilensteine
-                    createTodo(userId, createDto)
-                }
-
-                "UPDATED" -> {
-                    val todoDto = TodoDto(
-                        id = dto.id,
-                        task = dto.task,
-                        description = dto.description,
-                        done = dto.done,
-                        effort = dto.effort,
-                        usedEffort = dto.usedEffort,
-                        dueDate = dto.dueDate,
-                        completedAt = dto.completedAt,
-                        createdAt = dto.createdAt,
-                        userId = userId,
-                        category = dto.category,
-                        milestoneId = dto.milestoneId,
-                        assignedUserId = dto.assignedUserId,
-                        isStarted = dto.isStarted,
-                        teamStatus = dto.teamStatus,
-                        lastDeveloperId = dto.lastDeveloperId
-                    )
-                    // 🎯 Nutzt deine perfekte Update-Logik (Rechte, Gamification, KI-Zähler, Streaks, Meilensteine)
-                    updateTodo(userId, todoDto)
-                }
-
-                "DELETED" -> {
-                    // 🎯 Prüft Rechte & zieht bei Bedarf Meilenstein-Fortschritt ab
-                    deleteTodoById(userId, dto.id)
-                }
-
-                "DIRTY_AND_DELETED" -> {
-                    // Erst Updaten (damit Gamification/Status abgehandelt wird), dann Löschen
-                    val todoDto = TodoDto(
-                        id = dto.id, task = dto.task, description = dto.description,
-                        done = dto.done, effort = dto.effort, usedEffort = dto.usedEffort,
-                        dueDate = dto.dueDate, completedAt = dto.completedAt, createdAt = dto.createdAt,
-                        userId = userId, category = dto.category, milestoneId = dto.milestoneId,
-                        assignedUserId = dto.assignedUserId, isStarted = dto.isStarted,
-                        teamStatus = dto.teamStatus, lastDeveloperId = dto.lastDeveloperId
-                    )
-                    updateTodo(userId, todoDto)
-                    deleteTodoById(userId, dto.id)
-                }
-
-                "CREATED_AND_DELETED" -> {
-                    // War offline neu, wurde aber offline auch gleich wieder gelöscht -> Gar nichts tun oder 1x blind ins Archiv
-                    val newDto = CreateTodoDto(
-                        task = dto.task, description = dto.description, effort = dto.effort,
-                        userId = userId, done = dto.done, usedEffort = dto.usedEffort, milestoneId = dto.milestoneId
-                    )
-                    val entity = mapToNewEntity(newDto).apply {
-                        this.id = dto.id
-                        this.done = dto.done
-                        this.isArchived = true
-                    }
-                    todoRepository.save(entity)
-                }
-
-                "BULK_DELETE_COMPLETED" -> {
-                    deleteCompletedPrivateTodos(userId)
-                }
-
-                "BULK_DELETE_ALL" -> {
-                    deleteAllPrivateTodos(userId)
-                }
-            }
-        }
-
-        todoRepository.flush()
-
-        // 🎯 Frischer Gesamtstand direkt aus dem Orchestrator
-        val rewardState = todoRewardOrchestrator.getCombinedRewardState(userId)
-        val aktuelleListe = getRelevantTodos(userId)
-
-        return SyncResultDto(
-            liste = aktuelleListe,
-            gamificationResult = rewardState.gamificationResult,
-            streakInfo = rewardState.streakInfo
-        )
     }
 
     fun getTodosByMilestone(userId: String, milestoneId: String): List<TodoDto> {

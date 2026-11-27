@@ -10,6 +10,7 @@ import com.backend.todo_api.data.repository.TodoRepository
 import com.backend.todo_api.data.repository.UserRepository
 import com.backend.todo_api.dto.BlueprintSlotDto
 import com.backend.todo_api.dto.DailyBlueprintResponse
+import com.backend.todo_api.dto.FeedbackDecision
 import com.backend.todo_api.dto.MorningRecommendationItem
 import com.backend.todo_api.dto.MorningRecommendationsResponse
 import com.backend.todo_api.dto.PlannerFeedbackRequest
@@ -223,74 +224,41 @@ class PlannerCoordinator(
     }
 
     @Transactional
-    fun processUserFeedback(request: PlannerFeedbackRequest) = lock.withLock {
-        request.rejectedTodos.forEach { r ->
-            println("   -> Rejected TodoId: ${r.todoId} | Reason: ${r.reason}")
-        }
-        println("--------------------------------------------------")
+    fun processUserFeedback(request: PlannerFeedbackRequest, userId: String) = lock.withLock {
+        validateUserExists(userId, userRepository)
 
-        // 1. RecommendationRound anhand der roundId laden
         val round = recommendationRoundRepository.findById(request.roundId).orElse(null)
         if (round == null) {
             println("❌ [COORDINATOR ERROR] RecommendationRound mit ID '${request.roundId}' NICHT in DB gefunden!")
-            println("==================================================")
             return
         }
 
-        println("🔍 [COORDINATOR] DB Round gefunden mit ID: '${round.id}'")
-        println("🔍 [COORDINATOR] Anzahl gespeicherter Recommendations in dieser Round: ${round.recommendations.size}")
-        round.recommendations.forEach { rec ->
-            println("   -> SavedRec in DB: TodoId=${rec.todoId} | PlannerType=${rec.plannerType} | Score=${rec.score}")
-        }
-        println("--------------------------------------------------")
+        val todo = todoRepository.findById(request.todoId).orElse(null)
+        val matchingRecs = round.recommendations.filter { it.todoId == request.todoId }
 
-        // 2. Akzeptiertes Todo verarbeiten (falls eins gewählt wurde)
-// 2. Akzeptiertes Todo verarbeiten (falls eins gewählt wurde)
-        request.acceptedTodo?.let { accepted ->
-            val acceptedId = accepted.todoId
-            println("🚀 [COORDINATOR] Verarbeite ACCEPTED TodoId: $acceptedId mit Grund: ${accepted.reason}")
-
-            val todo = todoRepository.findById(acceptedId).orElse(null)
-            if (todo != null) {
-                todo.cooldownTurns = 0
-                todoRepository.save(todo)
+        when (request.decision) {
+            FeedbackDecision.ACCEPT -> {
+                if (todo != null) {
+                    todo.cooldownTurns = 0
+                    todoRepository.save(todo)
+                }
+                matchingRecs.forEach { rec ->
+                    rec.isAccepted = true
+                    rec.feedbackReason = request.reason
+                }
             }
 
-            val matchingRecs = round.recommendations.filter { it.todoId == acceptedId }
-            println("🔎 [COORDINATOR] Matching Recs für Accepted Todo ($acceptedId): ${matchingRecs.size}")
-
-            if (matchingRecs.isEmpty()) {
-                println("⚠️ [COORDINATOR WARN] Keine gespeicherte Rec in DB für Accepted Todo $acceptedId gefunden!")
-            }
-
-            matchingRecs.forEach { rec ->
-                rec.isAccepted = true
-                rec.feedbackReason = accepted.reason // 🎯 Hier speichern wir den Akzeptanz-Grund (z.B. "motivation", "effort", etc.)
+            FeedbackDecision.REJECT -> {
+                if (todo != null) {
+                    todo.cooldownTurns = MAX_COOLDOWN_TURNS + 1
+                    todoRepository.save(todo)
+                }
+                matchingRecs.forEach { rec ->
+                    rec.isAccepted = false
+                    rec.feedbackReason = request.reason
+                }
             }
         }
-
-        // 3. Abgelehnte Todos verarbeiten
-        request.rejectedTodos.forEach { rejected ->
-            println("❌ [COORDINATOR] Verarbeite REJECTED TodoId: ${rejected.todoId}")
-            val todo = todoRepository.findById(rejected.todoId).orElse(null)
-            if (todo != null) {
-                todo.cooldownTurns = MAX_COOLDOWN_TURNS + 1
-                todoRepository.save(todo)
-            }
-
-            val matchingRecs = round.recommendations.filter { it.todoId == rejected.todoId }
-            println("🔎 [COORDINATOR] Matching Recs für Rejected Todo (${rejected.todoId}): ${matchingRecs.size}")
-
-            if (matchingRecs.isEmpty()) {
-                println("⚠️ [COORDINATOR WARN] Keine gespeicherte Rec in DB für Rejected Todo ${rejected.todoId} gefunden!")
-            }
-
-            matchingRecs.forEach { savedRec ->
-                savedRec.isAccepted = false
-                savedRec.feedbackReason = rejected.reason
-            }
-        }
-        println("==================================================")
     }
 
     /**
@@ -401,7 +369,19 @@ class PlannerCoordinator(
     ): PlannerRecommendationsResponse = lock.withLock {
         validateUserExists(userId, userRepository)
 
+        val allTodos = todoRepository.findAll()
+        println("🔎 [DEBUG] userId='$userId' | desiredGroup=$desiredGroup | totalTodosInDb=${allTodos.size}")
+        allTodos.forEach { t ->
+            println(
+                "   -> Todo id=${t.id} | task='${t.task}' | userId=${t.userId} | assignedUserId=${t.assignedUserId} | " +
+                        "milestoneId=${t.milestoneId} | teamStatus=${t.teamStatus} | done=${t.done} | isArchived=${t.isArchived} | " +
+                        "effort=${t.effort} | snoozedUntil=${t.snoozedUntil}"
+            )
+        }
+
         val matchPool = todoRepository.findOpenProjectTodosForUser(userId)
+        println("matchPool.size " + matchPool.size)
+        println("desiredGroup = " + desiredGroup)
         val nonSnoozedPool = filterAvailableTodos(matchPool)
 
         if (nonSnoozedPool.isEmpty()) {

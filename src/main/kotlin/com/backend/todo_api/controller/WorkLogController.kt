@@ -48,4 +48,19 @@ class WorkLogController(
         val result = workLogService.getWorkLogsForTodos(todoIds)
         return ResponseEntity.ok(result)
     }
+
+    /** 4. Alle Team-Work-Logs im angegebenen Zeitraum (Epoch-Millis) laden */
+    @GetMapping("/worklogs/team")
+    fun getTeamWorkLogs(
+        @RequestParam(required = false) from: Long?,
+        @RequestParam(required = false) to: Long?,
+        principal: Principal
+    ): ResponseEntity<WorkLogBatchResponseDto> {
+        val currentUserId = getUserIdFromPrincipal(principal)
+        val effectiveTo = to ?: System.currentTimeMillis()
+        val effectiveFrom = from ?: (effectiveTo - 60L * 24 * 60 * 60 * 1000)
+
+        val logs = workLogService.getTeamWorkLogs(currentUserId, effectiveFrom, effectiveTo)
+        return ResponseEntity.ok(logs)
+    }
 }
