@@ -1,6 +1,7 @@
 package com.backend.todo_api.controller
 
 import com.backend.todo_api.dto.AdminTodoFilterDto
+import com.backend.todo_api.dto.AdminTodosResponseDto
 import com.backend.todo_api.dto.CreateTodoDto
 import com.backend.todo_api.dto.QuickPanelMode
 import com.backend.todo_api.dto.TodoDto
@@ -49,6 +50,15 @@ class TodoController(private val todoService: TodoService) {
         val userId = getUserIdFromPrincipal(principal)
         val todos = todoService.getAdminTodosByFilter(userId, filter)
         return ResponseEntity.ok(todos)
+    }
+
+    @GetMapping("/admin")
+    @Operation(summary = "👑 Admin: Alle aktiven und gelöschten Admin-To-Dos in zwei Listen laden")
+    fun getAllAdminTodos(
+        principal: Principal?
+    ): ResponseEntity<AdminTodosResponseDto> {
+        val userId = getUserIdFromPrincipal(principal)
+        return ResponseEntity.ok(todoService.getAllAdminTodos(userId))
     }
 
     @PostMapping

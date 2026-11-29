@@ -6,6 +6,7 @@ import com.backend.todo_api.data.repository.TodoRepository
 import com.backend.todo_api.data.repository.UserRepository
 import com.backend.todo_api.data.repository.specifications.TodoSpecifications
 import com.backend.todo_api.dto.AdminTodoFilterDto
+import com.backend.todo_api.dto.AdminTodosResponseDto
 import com.backend.todo_api.dto.CreateTodoDto
 import com.backend.todo_api.dto.QuickPanelMode
 import com.backend.todo_api.dto.SanitizationFeedbackDto
@@ -173,6 +174,19 @@ class TodoService (
                 .map { mapToDto(it) }
         }
         return todoRepository.findByIsArchivedFalse().map { mapToDto(it) }
+    }
+
+    fun getAllAdminTodos(userId: String): AdminTodosResponseDto {
+        if (!permissionService.isAdmin(userId)) {
+            throw ActionForbiddenException("Nur Admins dürfen alle Admin-To-Dos laden.")
+        }
+
+        val (deleted, active) = todoRepository.findAll().partition { it.isArchived }
+
+        return AdminTodosResponseDto(
+            active = active.map { mapToDto(it) },
+            deleted = deleted.map { mapToDto(it) }
+        )
     }
 
     fun getRelevantTodos(userId: String, daysLookback: Int = 30 ): List<TodoDto> {

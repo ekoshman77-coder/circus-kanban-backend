@@ -368,16 +368,16 @@ class PlannerCoordinator(
         desiredGroup: TodoGroupChoice
     ): PlannerRecommendationsResponse = lock.withLock {
         validateUserExists(userId, userRepository)
-
-        val allTodos = todoRepository.findAll()
-        println("🔎 [DEBUG] userId='$userId' | desiredGroup=$desiredGroup | totalTodosInDb=${allTodos.size}")
-        allTodos.forEach { t ->
-            println(
-                "   -> Todo id=${t.id} | task='${t.task}' | userId=${t.userId} | assignedUserId=${t.assignedUserId} | " +
-                        "milestoneId=${t.milestoneId} | teamStatus=${t.teamStatus} | done=${t.done} | isArchived=${t.isArchived} | " +
-                        "effort=${t.effort} | snoozedUntil=${t.snoozedUntil}"
-            )
-        }
+        println("➡️ Service erreicht")
+//        val allTodos = listOf("")
+//        println("🔎 [DEBUG] userId='$userId' | desiredGroup=$desiredGroup | totalTodosInDb=${allTodos.size}")
+//        allTodos.forEach { t ->
+//            println(
+//                "   -> Todo id=${t.id} | task='${t.task}' | userId=${t.userId} | assignedUserId=${t.assignedUserId} | " +
+//                        "milestoneId=${t.milestoneId} | teamStatus=${t.teamStatus} | done=${t.done} | isArchived=${t.isArchived} | " +
+//                        "effort=${t.effort} | snoozedUntil=${t.snoozedUntil}"
+//            )
+//        }
 
         val matchPool = todoRepository.findOpenProjectTodosForUser(userId)
         println("matchPool.size " + matchPool.size)

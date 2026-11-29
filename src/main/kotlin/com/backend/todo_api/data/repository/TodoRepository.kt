@@ -21,6 +21,7 @@ interface TodoRepository : JpaRepository<TodoEntity, String>, JpaSpecificationEx
     @Transactional
     fun findByUserIdAndMilestoneIdIn(userId: String, milestoneIds: List<String>): List<TodoEntity>
 
+    fun findByIsArchivedTrue(): List<TodoEntity>
     fun findByAssignedUserId(assignedUserId: String): List<TodoEntity>
 
     @Transactional

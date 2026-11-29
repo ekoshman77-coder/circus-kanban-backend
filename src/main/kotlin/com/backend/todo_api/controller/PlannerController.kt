@@ -43,6 +43,7 @@ class PlannerController(
         principal: Principal,
         @RequestBody request: PlannerGroupRecommendationRequest
     ): PlannerRecommendationsResponse {
+        println("➡️ Controller erreicht")
         val userId = getUserIdFromPrincipal (principal)
         val recommendations = plannerCoordinator.getRecommendationsByGroup(userId, request.desiredGroup)
         return recommendations
