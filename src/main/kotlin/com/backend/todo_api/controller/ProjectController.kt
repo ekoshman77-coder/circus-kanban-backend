@@ -65,8 +65,9 @@ class ProjectController(private val projectService: ProjectService) {
         return ResponseEntity.noContent().build()
     }
 
-    @GetMapping("/statistics/{userId}")
-    fun getDashboardStatistics(@PathVariable userId: String): ResponseEntity<ProjectDashboardStatsDTO> {
+    @GetMapping("/statistics")
+    fun getDashboardStatistics(principal: Principal): ResponseEntity<ProjectDashboardStatsDTO> {
+        val userId = getUserIdFromPrincipal(principal)
         val stats = projectService.getDashboardStatistics(userId)
         return ResponseEntity.ok(stats)
     }

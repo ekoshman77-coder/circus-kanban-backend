@@ -1,10 +1,9 @@
 package com.backend.todo_api.controller
 
 import com.backend.todo_api.dto.AdminTodoFilterDto
+import com.backend.todo_api.dto.AdminTodosResponseDto
 import com.backend.todo_api.dto.CreateTodoDto
 import com.backend.todo_api.dto.QuickPanelMode
-import com.backend.todo_api.dto.SyncResultDto
-import com.backend.todo_api.dto.TodoBulkDto
 import com.backend.todo_api.dto.TodoDto
 import com.backend.todo_api.dto.TodoUpdateResponse
 import com.backend.todo_api.services.TodoService
@@ -51,6 +50,15 @@ class TodoController(private val todoService: TodoService) {
         val userId = getUserIdFromPrincipal(principal)
         val todos = todoService.getAdminTodosByFilter(userId, filter)
         return ResponseEntity.ok(todos)
+    }
+
+    @GetMapping("/admin")
+    @Operation(summary = "👑 Admin: Alle aktiven und gelöschten Admin-To-Dos in zwei Listen laden")
+    fun getAllAdminTodos(
+        principal: Principal?
+    ): ResponseEntity<AdminTodosResponseDto> {
+        val userId = getUserIdFromPrincipal(principal)
+        return ResponseEntity.ok(todoService.getAllAdminTodos(userId))
     }
 
     @PostMapping
@@ -135,20 +143,6 @@ class TodoController(private val todoService: TodoService) {
         val userId = getUserIdFromPrincipal(principal)
         todoService.restoreTodoById(userId, id)
         return ResponseEntity.noContent().build()
-    }
-
-    @PostMapping("/bulk")
-    @Operation(summary = "Offline-Synchronisation (Bulk-Sync)", description = "Gleicht die Offline-Liste ab und berechnet gesammelte Punkte.")
-    fun syncBulk(
-        @RequestBody offlineTodos: List<TodoBulkDto>,
-        principal: Principal?
-    ): ResponseEntity<SyncResultDto> { // 🌟 Typ angepasst!
-        val userId = getUserIdFromPrincipal(principal)
-        if (userId.isNullOrBlank()) {
-            return ResponseEntity.badRequest().build()
-        }
-        val syncResult = todoService.syncBulkTodos(userId, offlineTodos)
-        return ResponseEntity.ok(syncResult)
     }
 
     @GetMapping("/milestone/{milestoneId}")
