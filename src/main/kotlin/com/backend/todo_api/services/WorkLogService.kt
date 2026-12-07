@@ -9,7 +9,10 @@ import com.backend.todo_api.dto.WorkLogBatchResponseDto
 import com.backend.todo_api.dto.WorkLogRequestDto
 import com.backend.todo_api.dto.WorkLogResponseDto
 import com.backend.todo_api.dto.WorkLogResponseItemDto
+import com.backend.todo_api.exceptions.InvalidInputException
+import com.backend.todo_api.exceptions.TodoNotFoundException
 import com.backend.todo_api.model.enums.toEntity
+import org.hibernate.ObjectNotFoundException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
@@ -25,9 +28,13 @@ class WorkLogService(
     @Transactional
     fun addWorkLog(todoId: String, userId: String, request: WorkLogRequestDto): WorkLogResponseItemDto {
         val todo = todoRepository.findById(todoId)
-            .orElseThrow { IllegalArgumentException("Todo mit ID $todoId nicht gefunden.") }
+            .orElseThrow { TodoNotFoundException("Todo mit ID $todoId nicht gefunden.") }
 
-        // RoleEntity passend zum RoleType laden (z.B. DEVELOPER, REVIEWER, etc.)
+        if (todo.done || todo.teamStatus.equals("DONE", ignoreCase = true)) {
+            throw InvalidInputException("Für das geschlossene Todo '$todoId' können keine Work-Logs mehr erfasst werden.")
+        }
+
+         // RoleEntity passend zum RoleType laden (z.B. DEVELOPER, REVIEWER, etc.)
         val roleTypeEnum = request.roleType
         val roleEntity = roleTypeEnum.toEntity(roleRepository)
 

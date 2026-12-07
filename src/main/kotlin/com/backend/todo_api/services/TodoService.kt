@@ -143,10 +143,6 @@ class TodoService (
 
     private fun updateSensitivityIfChanged(entity: TodoEntity, newDescription: String?, oldDescription: String?) {
         // 🚀 Performance-Booster: Wenn sich die Beschreibung nicht geändert hat, Scanner überspringen!
-        if (newDescription == oldDescription && entity.sensitiveMatchesJson != null) {
-            return
-        }
-
         if (newDescription.isNullOrBlank()) {
             entity.isSensitive = false
             entity.sensitiveMatchesJson = null
@@ -155,8 +151,15 @@ class TodoService (
 
         // Scanner ausführen (wir müssen SanitizationService in TodoService injizieren)
         val result = sanitizationService.scanAndEvaluate(newDescription)
-        entity.isSensitive = !result.matches.isEmpty()
-        entity.sensitiveMatchesJson = objectMapper.writeValueAsString(result.matches)
+
+        val hasMatches = result.matches.isNotEmpty()
+        entity.isSensitive = hasMatches
+        entity.sensitiveMatchesJson =
+            if (hasMatches) {
+                objectMapper.writeValueAsString(result.matches)
+            } else {
+                null
+            }
     }
 
     fun getArchiveStats(): String {
@@ -501,12 +504,23 @@ class TodoService (
         return authorizedTodos.map { mapToDto(it) }
     }
 
+    private val debugTodoIds = setOf(
+        "6ae9269b-126b-4930-887d-307b7fe44e2b",
+        "d4ef56ca-2776-4fc2-a8a3-ed33f99ee263",
+        "362ef912-478e-4db3-b994-659f7c0cef51"
+    )
+
     @Transactional
     fun rescanAllTodosSensitivity() {
-        val activeTodos = todoRepository.findByIsArchivedFalse()
+
+        val activeTodos = todoRepository.findAll()
 
         for (todo in activeTodos) {
-            if (todo.description.isNullOrBlank()) continue
+            val shouldLog = todo.id in debugTodoIds || todo.task.contains("pattern", ignoreCase = true)
+
+            if (shouldLog) {
+                println("[RESCAN BEFORE] id=${todo.id} task='${todo.task}' oldSensitive=${todo.isSensitive} oldJson=${todo.sensitiveMatchesJson}")
+            }
 
             val scanResult = sanitizationService.scanAndEvaluate(todo.description)
 
@@ -516,7 +530,9 @@ class TodoService (
             } else {
                 objectMapper.writeValueAsString(scanResult.matches)
             }
-
+            if (shouldLog) {
+                println("[RESCAN AFTER]  id=${todo.id} task='${todo.task}' newSensitive=${todo.isSensitive} matches=${scanResult.matches}")
+            }
             todoRepository.save(todo)
         }
     }
