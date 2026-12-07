@@ -1,4 +1,4 @@
-package com.backend.todo_api.model
+package com.backend.todo_api.model.enums
 
 import com.backend.todo_api.data.entity.ActionEntity
 import com.backend.todo_api.data.entity.DepartmentSpecializationEntity
@@ -60,24 +60,33 @@ fun ScopeType.toEntity(scopeRepository: ScopeRepository): ScopeEntity {
         ?: throw IllegalStateException("Kritischer Fehler: Scope $this existiert nicht in der Datenbank!")
 }
 
-// 4. Alle verfügbaren Rollen
 enum class RoleType(
     val isProjectRole: Boolean,
     val isDepartmentRole: Boolean,
+    val isTodoRole: Boolean,
     val description: String
 ) {
     // 🏢 Organisatorische Abteilungsrollen
-    DEPARTMENT_HEAD(isProjectRole = false, isDepartmentRole = true, "Abteilungsleiter"),
-    MEMBER(isProjectRole = false, isDepartmentRole = true, "Standard-Abteilungsmitglied"),
-    INTERN(isProjectRole = false, isDepartmentRole = true, "Praktikant / Azubi"),
-    GUEST(isProjectRole = false, isDepartmentRole = true, "Gast / Externer"),
+    DEPARTMENT_HEAD(isProjectRole = false, isDepartmentRole = true, isTodoRole = false, "Abteilungsleiter"),
+    MEMBER(isProjectRole = false, isDepartmentRole = true, isTodoRole = false, "Standard-Abteilungsmitglied"),
+    INTERN(isProjectRole = false, isDepartmentRole = true, isTodoRole = false, "Praktikant / Azubi"),
+    GUEST(isProjectRole = false, isDepartmentRole = true, isTodoRole = false, "Gast / Externer"),
 
     // 📂 Projekt- & Teamrollen
-    PROJECT_MANAGER(isProjectRole = true, isDepartmentRole = false, "Projektleiter"),
-    DEVELOPER(isProjectRole = true, isDepartmentRole = false, "Entwickler / Teammitglied"),
+    PROJECT_MANAGER(isProjectRole = true, isDepartmentRole = false, isTodoRole = true, "Projektleiter / Spezifikation"),
+    DEVELOPER(isProjectRole = true, isDepartmentRole = false, isTodoRole = true, "Entwickler / Teammitglied"),
 
-    // resource erstellen rollle
-    OWNER(isProjectRole = false, isDepartmentRole = false, "resource erstellen rolle"),
+    // 🎯 Spezifische Todo-Arbeitsrollen
+    REVIEWER(isProjectRole = false, isDepartmentRole = false, isTodoRole = true, "Code-Reviewer / Qualitätsprüfung"),
+    PAIR_PROGRAMMER(isProjectRole = false, isDepartmentRole = false, isTodoRole = true, "Pair-Programming-Partner"),
+    TESTER(isProjectRole = false, isDepartmentRole = false, isTodoRole = true, "Tester / QA"),
+
+    // Resource-Ersteller-Rolle
+    OWNER(isProjectRole = false, isDepartmentRole = false, isTodoRole = false, "Ersteller der Ressource");
+
+    companion object {
+        fun getTodoRoles(): List<RoleType> = entries.filter { it.isTodoRole }
+    }
 }
 
 // Erlaubt den Aufruf: RoleType.ADMIN.toEntity(roleRepository)

@@ -26,6 +26,26 @@ object TodoSpecifications {
     }
 
     /**
+     * 🛡️ Zeitfenster- & Archiv-Filter
+     * Schließt archivierte Todos aus UND filtert erledigte Aufgaben heraus,
+     * die älter als das cutoffDate sind.
+     */
+    fun isNotArchivedAndWithinTimeInterval(dateFrom: Long, dateTo: Long): Specification<TodoEntity> {
+        return Specification { root, _, builder ->
+            val isNotArchived = builder.equal(root.get<Boolean>("isArchived"), false)
+
+            val isNotDone = builder.equal(root.get<Boolean>("done"), false)
+            val hasNoCompletedDate = builder.isNull(root.get<Long>("completedAt"))
+            val isRecentlyCompleted = builder.between<Long>(root.get<Long>("completedAt"), dateFrom, dateTo)
+
+            // (done == false OR completedAt IS NULL OR completedAt > cutoffDate)
+            val timeCondition = builder.or(isNotDone, hasNoCompletedDate, isRecentlyCompleted)
+
+            builder.and(isNotArchived, timeCondition)
+        }
+    }
+
+    /**
      * 🗑️ Archiv- & Papierkorb-Status (isArchived)
      */
     fun isArchived(isArchived: Boolean): Specification<TodoEntity> {

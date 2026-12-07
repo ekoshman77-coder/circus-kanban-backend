@@ -1,6 +1,10 @@
 package com.backend.todo_api.controller
 
+import com.backend.todo_api.dto.DailyBlueprintResponse
+import com.backend.todo_api.dto.MorningRecommendationItem
+import com.backend.todo_api.dto.MorningRecommendationsResponse
 import com.backend.todo_api.dto.PlannerFeedbackRequest
+import com.backend.todo_api.dto.PlannerGroupRecommendationRequest
 import com.backend.todo_api.dto.PlannerRecommendationRequest
 import com.backend.todo_api.dto.PlannerRecommendationsResponse
 import com.backend.todo_api.dto.SnoozyTodoRequest
@@ -22,12 +26,27 @@ class PlannerController(
      * POST /api/ai/planner/recommend
      */
     @PostMapping("/recommend")
-    fun getPlannerRecommendation(@RequestBody request: PlannerRecommendationRequest): PlannerRecommendationsResponse {
+    fun getPlannerRecommendation(
+        @RequestBody request: PlannerRecommendationRequest,
+        principal: Principal
+        ): PlannerRecommendationsResponse {
+        val userId = getUserIdFromPrincipal (principal)
         return plannerCoordinator.getRecommendations(
-            userId = request.userId,
+            userId,
             userEnergy = request.userEnergy,
             workingTimeLeft = request.workingTimeLeft
         )
+    }
+
+    @PostMapping("/group-recommend")
+    fun getGroupRecommendations(
+        principal: Principal,
+        @RequestBody request: PlannerGroupRecommendationRequest
+    ): PlannerRecommendationsResponse {
+        println("➡️ Controller erreicht")
+        val userId = getUserIdFromPrincipal (principal)
+        val recommendations = plannerCoordinator.getRecommendationsByGroup(userId, request.desiredGroup)
+        return recommendations
     }
 
     /**
@@ -35,8 +54,12 @@ class PlannerController(
      * POST /api/ai/planner/feedback
      */
     @PostMapping("/feedback")
-    fun handlePlannerFeedback(@RequestBody request: PlannerFeedbackRequest): ResponseEntity<Unit> {
-        plannerCoordinator.processUserFeedback(request)
+    fun handlePlannerFeedback(
+        @RequestBody request: PlannerFeedbackRequest,
+        principal: Principal
+    ): ResponseEntity<Unit> {
+        val userId = getUserIdFromPrincipal(principal)
+        plannerCoordinator.processUserFeedback(request, userId)
         return ResponseEntity.ok().build()
     }
 
@@ -57,8 +80,26 @@ class PlannerController(
     @GetMapping("/morning")
     fun getMorningRecommendations(
         principal: Principal
-    ): PlannerRecommendationsResponse {
+    ): MorningRecommendationsResponse {
         val userId = getUserIdFromPrincipal(principal)
         return plannerCoordinator.getMorningRecommendations(userId)
+    }
+
+    @GetMapping("/blueprint")
+    fun getDailyBlueprint(
+        principal: Principal
+    ): DailyBlueprintResponse {
+        val userId = getUserIdFromPrincipal(principal)
+        val daily = plannerCoordinator.generateDailyBlueprint(userId)
+        return  daily
+    }
+
+    @PostMapping("/train")
+    fun train(
+        principal: Principal
+    ): ResponseEntity<Unit> {
+        val userId = getUserIdFromPrincipal(principal)
+        plannerCoordinator.retrainAI(userId)
+        return ResponseEntity.ok().build()
     }
 }

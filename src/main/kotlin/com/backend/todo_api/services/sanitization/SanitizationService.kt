@@ -4,10 +4,11 @@ import com.backend.todo_api.data.entity.SensitivePatternEntity
 import com.backend.todo_api.data.repository.SensitivePatternRepository
 import com.backend.todo_api.dto.CreatePatternFromSelectionDto
 import com.backend.todo_api.dto.SanitizationFeedbackDto
+import com.backend.todo_api.dto.SensitivePatternDto
 import com.backend.todo_api.exceptions.InvalidInputException
 import com.backend.todo_api.exceptions.ResourceAlreadyExistsException
 import com.backend.todo_api.model.AiContextType
-import com.backend.todo_api.model.PatternTypeEnum
+import com.backend.todo_api.model.enums.PatternTypeEnum
 import com.backend.todo_api.model.SanitizationCleanResult
 import com.backend.todo_api.model.SanitizationInput
 import com.backend.todo_api.model.SanitizationPattern
@@ -26,6 +27,18 @@ import kotlin.collections.isNotEmpty
 class SanitizationService(
     private val patternRepository: SensitivePatternRepository
 ) {
+    fun getAllPatterns(): List<SensitivePatternDto> {
+        return patternRepository.findAll()
+            .map { SensitivePatternDto.fromEntity(it) }
+    }
+
+    fun deletePattern(patternId: String) { // Typ ggf. anpassen
+        if (!patternRepository.existsById(patternId)) {
+            throw IllegalArgumentException("Pattern mit ID $patternId wurde nicht gefunden.")
+        }
+        patternRepository.deleteById(patternId)
+    }
+
     /**
      * 🧹 Bereinigt den Text basierend auf den bestätigten Matches,
      * evaluiert das Ergebnis neu und liefert die aktualisierten Daten zurück.
@@ -90,8 +103,24 @@ class SanitizationService(
         }
     }
 
-    @Transactional
-    fun createPatternFromSelection(dto: CreatePatternFromSelectionDto): SensitivePatternEntity {
+    private fun takePatternValue(dto: CreatePatternFromSelectionDto): String {
+        if (dto.patternType == PatternTypeEnum.REGEX) {
+            val regexValue = dto.selectedText.trim()
+            if (regexValue.isEmpty()) {
+                throw InvalidInputException("Der reguläre Ausdruck darf nicht leer sein.")
+            }
+            try {
+                Regex(regexValue)
+            } catch (ex: Exception) {
+                throw InvalidInputException("Ungültiger regulärer Ausdruck: ${ex.message}")
+            }
+            if (patternRepository.existsByPatternValueAndPatternTypeIgnoreCase(regexValue, dto.patternType.name)) {
+                throw ResourceAlreadyExistsException("Ein Muster mit dem Anker '$regexValue' (Typ: ${dto.patternType.name}) existiert bereits in der Datenbank!")
+            }
+
+            return regexValue
+        }
+
         val tokens = AiTextUtil.tokenizeWithIndices(dto.selectedText) { word ->
             AiTextUtil.isStopWord(word)
         }
@@ -108,13 +137,19 @@ class SanitizationService(
             else -> meaningfulTokens.first().text
         }
 
-        // 🚀 Direkter, performanter Datenbank-Check!
         if (patternRepository.existsByPatternValueIgnoreCaseAndPatternTypeIgnoreCase(keyword, dto.patternType.name)) {
             throw ResourceAlreadyExistsException("Ein Muster mit dem Anker '$keyword' (Typ: ${dto.patternType.name}) existiert bereits in der Datenbank!")
         }
 
+        return keyword
+    }
+
+    @Transactional
+    fun createPatternFromSelection(dto: CreatePatternFromSelectionDto): SensitivePatternEntity {
+        val patternValue = takePatternValue(dto)
+
         val patternEntity = SensitivePatternEntity(
-            patternValue = keyword,
+            patternValue = patternValue,
             patternType = dto.patternType.name,
             reason = dto.reason,
             weight = 1.0
@@ -194,11 +229,34 @@ class SanitizationService(
             .sorted()
     }
 
+    private fun predictRegexReason(regexValue: String): String {
+        val existing = patternRepository.findAll().find {
+            it.patternType.equals(PatternTypeEnum.REGEX.name, ignoreCase = true) &&
+                    it.patternValue == regexValue
+        }
+        if (existing != null) return existing.reason
+
+        val lower = regexValue.lowercase()
+        return when {
+            "iban" in lower || "bic" in lower -> "IBAN"
+            "@" in lower || "mail" in lower -> "EMAIL"
+            "password" in lower || "passwort" in lower || "pwd" in lower || "pin" in lower -> "PASSWORD"
+            "token" in lower || "api" in lower || "key" in lower || "secret" in lower || "sk_" in lower -> "API_TOKEN"
+            "phone" in lower || "tel" in lower || "mobil" in lower -> "PHONE"
+            "card" in lower || "karte" in lower -> "CARD_NUMBER"
+            else -> "SENSITIVE_DATA"
+        }
+    }
+
     /**
      * 🧠 Analysiert den markierten Text, extrahiert das Ankerwort und sucht in der Historie
      * nach einem bekannten Grund (Reason). Wenn nichts gefunden wird, dient das Ankerwort als Fallback.
      */
     fun predictReason(selectedText: String, patternType: PatternTypeEnum): String {
+        if (patternType == PatternTypeEnum.REGEX) {
+            return predictRegexReason(selectedText)
+        }
+
         // 1. Stoppwörter über dein AiTextUtil herausfiltern
         val tokens = AiTextUtil.tokenizeWithIndices(selectedText) { word ->
             AiTextUtil.isStopWord(word)

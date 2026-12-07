@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse
 import io.swagger.v3.oas.annotations.responses.ApiResponses
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.*
+import java.security.Principal
 
 @RestController
 @RequestMapping("/api/gamification")
@@ -16,10 +17,4 @@ class TodoStatusController(
     private val todoService: TodoService,
     private val gamificationService: GamificationService
 ) {
-    @GetMapping("/{userId}")
-    fun getGamificationState(@PathVariable userId: String): ResponseEntity<GamificationResult> {
-        println("bin im TodoStatusController getState")
-        val state = gamificationService.getGamificationState(userId)
-        return ResponseEntity.ok(state)
-    }
 }
