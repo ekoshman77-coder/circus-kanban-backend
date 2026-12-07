@@ -3,12 +3,16 @@ package com.backend.todo_api.controller
 import com.backend.todo_api.dto.CreatePatternFromSelectionDto
 import com.backend.todo_api.dto.PredictReasonRequestDto
 import com.backend.todo_api.dto.SanitizationFeedbackDto
+import com.backend.todo_api.dto.SensitivePatternDto
+import com.backend.todo_api.dto.TodoDto
 import com.backend.todo_api.services.sanitization.SanitizationService
 import com.backend.todo_api.services.TodoService
 import com.backend.todo_api.services.sanitization.SanitizationOrchestrator
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.CrossOrigin
+import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
@@ -28,10 +32,10 @@ class SanitizationController(
     fun applySanitization(
         @RequestBody feedbackDto: SanitizationFeedbackDto,
         principal: Principal
-    ): ResponseEntity<Void> {
+    ): ResponseEntity<TodoDto> {
         val userId = getUserIdFromPrincipal(principal)
-        todoService.applySanitizationToTodo(userId, feedbackDto)
-        return ResponseEntity.ok().build()
+        val updatedTodo = todoService.applySanitizationToTodo(userId, feedbackDto)
+        return ResponseEntity.ok(updatedTodo)
     }
 
     // 🚀 NEUER ENDPUNKT: Pattern aus Textauswahl erstellen & rückwirkend scannen
@@ -47,23 +51,19 @@ class SanitizationController(
         return ResponseEntity.ok().build()
     }
 
-//    /**
-//     * 📋 GET /api/sanitize/reasons
-//     * Liefert alle bekannten Kategorien für Dropdowns/Datalists im Frontend.
-//     */
-//    @GetMapping("/reasons")
-//    fun getReasons(): List<String> {
-//        val reasons = sanitizationService.getUniqueReasons()
-//        return reasons
-//    }
-//
-//    /**
-//     * 🔮 POST /api/sanitize/predict-reason
-//     * Analysiert Text und Typ und schlägt einen intelligenten Grund (Reason) vor.
-//     */
-//    @PostMapping("/predict-reason")
-//    fun predictReason(@RequestBody dto: PredictReasonRequestDto): Map<String, String> {
-//        val suggestedReason = sanitizationService.predictReason(dto.selectedText, dto.patternType.name)
-//        return mapOf("reason" to suggestedReason)
-//    }
+    @GetMapping("/patterns")
+    fun getPatterns(principal: Principal): ResponseEntity<List<SensitivePatternDto>> {
+        val userId = getUserIdFromPrincipal(principal)
+        return ResponseEntity.ok(sanitizationOrchestrator.getAllPatterns(userId))
+    }
+
+    @DeleteMapping("/patterns/{id}")
+    fun deletePattern(
+        @PathVariable id: String, // Typ ggf. anpassen
+        principal: Principal
+    ): ResponseEntity<Void> {
+        val userId = getUserIdFromPrincipal(principal)
+        sanitizationOrchestrator.deletePatternAndRescan(userId, id)
+        return ResponseEntity.noContent().build()
+    }
 }

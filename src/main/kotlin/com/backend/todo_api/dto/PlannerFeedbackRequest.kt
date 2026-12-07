@@ -1,13 +1,19 @@
 package com.backend.todo_api.dto
 
-data class RejectedTodoFeedback(
-    val todoId: String,
-    val rejectReason: String? = null // z. B. "too_heavy", "too_long", "no_motivation"
-)
+/**
+ * Allgemeines Feedback für ein einzelnes Todo.
+ * @param todoId Die ID des Todos.
+ * @param reason Der Grund für die Entscheidung (z. B. "too_heavy", "too_long" bei Rejection
+ *               oder "motivation", "deadline", "energy" bei Acceptance).
+ */
+enum class FeedbackDecision {
+    ACCEPT,
+    REJECT
+}
 
 data class PlannerFeedbackRequest(
-    val userId: String,
     val roundId: String,
-    val acceptedTodoId: String? = null,
-    val rejectedTodos: List<RejectedTodoFeedback> = emptyList()
+    val todoId: String,
+    val decision: FeedbackDecision,
+    val reason: String? = null
 )

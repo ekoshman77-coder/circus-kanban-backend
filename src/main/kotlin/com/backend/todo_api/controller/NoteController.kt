@@ -3,7 +3,7 @@ package com.backend.todo_api.controller
 import com.backend.todo_api.dto.CreateNoteDto
 import com.backend.todo_api.dto.NoteDto
 import com.backend.todo_api.dto.NoteStatusChangeRequest
-import com.backend.todo_api.model.ActionType
+import com.backend.todo_api.model.enums.ActionType
 import com.backend.todo_api.services.NoteService
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
@@ -39,10 +39,7 @@ import java.security.Principal
 class NoteController(private val noteService: NoteService   ) {
 
     @GetMapping
-    fun getNotes(
-        @RequestParam(required = false) userId: String?,
-        principal: Principal?
-        ): ResponseEntity<List<NoteDto>> {
+    fun getNotes(principal: Principal?): ResponseEntity<List<NoteDto>> {
         val userId = getUserIdFromPrincipal(principal)
         val notes = noteService.getNotesByUserId(userId)
         return ResponseEntity.ok(notes)
